@@ -55,7 +55,9 @@ static CGEventRef dockEvent(Phase phase, int sign, bool modern) {
     CGEventSetIntegerValueField(event, 110, 23);  // Fluid touch
     CGEventSetIntegerValueField(event, 123, 1);   // Horizontal
     CGEventSetIntegerValueField(event, 132, phase);
-    CGEventSetDoubleValueField(event, 124, sign * 0.000016);
+    // On macOS 26, near-zero travel can leave the destination windows blank.
+    double progress = modern || phase == Began ? 0.000016 : 1.0;
+    CGEventSetDoubleValueField(event, 124, sign * progress);
     if (!modern) {
         CGEventSetDoubleValueField(event, 129, sign * 2000);
         CGEventSetDoubleValueField(event, 130, sign * 2000);

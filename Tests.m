@@ -21,7 +21,9 @@ static void checkSwipe(Direction direction, bool modern, bool natural) {
         CGEventRef event = (__bridge CGEventRef)events[i * stride];
         assert(CGEventGetIntegerValueField(event, 55) == 30);
         assert(CGEventGetIntegerValueField(event, 132) == (1 << i));
-        assert(CGEventGetDoubleValueField(event, 124) * sign > 0);
+        double progress = CGEventGetDoubleValueField(event, 124) * sign;
+        if (modern || i == 0) assert(progress > 0 && progress < 0.001);
+        else assert(progress == 1.0);
         double speed = CGEventGetDoubleValueField(event, 129) * sign;
         assert(speed == (modern ? (i == 2 ? 9999 : 0) : 2000));
         if (modern) {
@@ -38,7 +40,9 @@ static void checkHotKey(UInt32 id, OSStatus expected) {
     assert(!SetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
     posted = 0;
     assert(SendEventToEventTarget(event, GetApplicationEventTarget()) == expected);
-    assert(expected ? posted == 0 : (posted == 3 || posted == 6));
+    NSDictionary *display = cursorDisplay();
+    bool blocked = display && !hasNeighbor(display, id ? Right : Left);
+    assert((expected || blocked) ? posted == 0 : (posted == 3 || posted == 6));
     ReleaseEvent(event);
 }
 
@@ -48,6 +52,12 @@ int main(void) {
         for (int i = 0; i < 4; i++) {
             checkSwipe(Left, i & 1, i & 2);
             checkSwipe(Right, i & 1, i & 2);
+        }
+        NSArray *spaces = @[@{@"id64": @10}, @{@"id64": @42}, @{@"id64": @7}];
+        for (NSUInteger i = 0; i < spaces.count; i++) {
+            NSDictionary *display = @{@"Spaces": spaces, @"Current Space": spaces[i]};
+            assert(hasNeighbor(display, Left) == (i > 0));
+            assert(hasNeighbor(display, Right) == (i < 2));
         }
         // Keep Mission Control's default shortcuts available during the test.
         EventHotKeyRef keys[2];

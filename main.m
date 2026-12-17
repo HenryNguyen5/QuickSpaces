@@ -17,6 +17,38 @@ static OSStatus registerArrows(UInt32 modifiers, EventHotKeyRef keys[2]) {
     return noErr;
 }
 
+extern int CGSMainConnectionID(void) __attribute__((weak_import));
+extern CFArrayRef CGSCopyManagedDisplaySpaces(int) __attribute__((weak_import));
+
+static bool hasNeighbor(NSDictionary *display, Direction direction) {
+    NSArray *spaces = display[@"Spaces"];
+    NSNumber *current = display[@"Current Space"][@"id64"];
+    if (!current || !spaces.count) return false;
+    for (NSUInteger i = 0; i < spaces.count; i++) {
+        if ([current isEqual:spaces[i][@"id64"]])
+            return direction == Left ? i > 0 : i + 1 < spaces.count;
+    }
+    return false;
+}
+
+static NSDictionary *cursorDisplay(void) {
+    if (!CGSMainConnectionID || !CGSCopyManagedDisplaySpaces) return nil;
+    NSArray *displays = CFBridgingRelease(CGSCopyManagedDisplaySpaces(CGSMainConnectionID()));
+    if (displays.count <= 1) return displays.firstObject;
+
+    for (NSScreen *screen in NSScreen.screens) {
+        if (!NSPointInRect(NSEvent.mouseLocation, screen.frame)) continue;
+        NSNumber *number = screen.deviceDescription[@"NSScreenNumber"];
+        CFUUIDRef uuid = CGDisplayCreateUUIDFromDisplayID(number.unsignedIntValue);
+        if (!uuid) return nil;
+        NSString *identifier = CFBridgingRelease(CFUUIDCreateString(NULL, uuid));
+        CFRelease(uuid);
+        for (NSDictionary *display in displays)
+            if ([identifier isEqual:display[@"Display Identifier"]]) return display;
+    }
+    return nil;
+}
+
 static OSStatus switchSpace(EventHandlerCallRef call, EventRef event, void *context) {
     (void)call;
     (void)context;
@@ -25,9 +57,13 @@ static OSStatus switchSpace(EventHandlerCallRef call, EventRef event, void *cont
                                        NULL, sizeof key, NULL, &key);
     if (status || key.signature != signature || key.id > 1) return eventNotHandledErr;
 
+    Direction direction = key.id ? Right : Left;
+    NSDictionary *display = cursorDisplay();
+    if (display && !hasNeighbor(display, direction)) return noErr;
+
     NSNumber *natural = [NSUserDefaults.standardUserDefaults objectForKey:@"com.apple.swipescrolldirection"];
     BOOL modern = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27;
-    NSArray *events = swipeEvents(key.id ? Right : Left, modern, !natural || natural.boolValue);
+    NSArray *events = swipeEvents(direction, modern, !natural || natural.boolValue);
     for (id swipe in events) CGEventPost(kCGSessionEventTap, (__bridge CGEventRef)swipe);
     return noErr;
 }
