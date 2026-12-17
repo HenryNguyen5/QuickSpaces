@@ -10,6 +10,12 @@ Press **Control + Left Arrow** or **Control + Right Arrow** to move one Space wi
 
 To restore the standard shortcuts, quit QuickSpaces and turn both Mission Control shortcuts back on.
 
+## Accessibility after rebuilding
+
+The build uses the first valid Apple Development identity in your keychain. To choose a different certificate, run `make -B SIGN_IDENTITY="certificate name"`. Without a development certificate, the build uses an ad hoc signature that changes when the executable changes.
+
+If Accessibility shows QuickSpaces as enabled but the app still requests access, quit QuickSpaces. Remove its entry with the minus button, then add the current app with the plus button and reopen it.
+
 ## Secure Keyboard Entry
 
 QuickSpaces registers both shortcuts with macOS through Carbon’s `RegisterEventHotKey`. This avoids the keyboard event tap affected by [InstantSpaceSwitcher issue 109](https://github.com/jurplel/InstantSpaceSwitcher/issues/109).
