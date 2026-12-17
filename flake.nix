@@ -21,7 +21,7 @@
         rec {
           source = pkgs.stdenv.mkDerivation {
             pname = "quickspaces";
-            version = "1.0.0";
+            version = "1.0.1";
             src = ./.;
             buildInputs = [ pkgs.apple-sdk_15 ];
             buildPhase = ''

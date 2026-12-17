@@ -39,10 +39,10 @@ Run `make` with Xcode Command Line Tools installed. Move `build/QuickSpaces.app`
 ## Set up
 
 1. In System Settings → Keyboard → Keyboard Shortcuts → Mission Control, turn off **Move left a space** and **Move right a space**.
-2. Allow QuickSpaces under Privacy & Security → Accessibility. If the menu bar shows a pause icon, click it and choose **Enable QuickSpaces**.
+2. Allow QuickSpaces under Privacy & Security → Accessibility. Reopen QuickSpaces after granting access.
 3. Choose **Launch at Login** in the menu bar to start QuickSpaces when you sign in.
 
-Uncheck **Enable QuickSpaces** to release both shortcuts. QuickSpaces remembers this choice across launches. To restore the standard shortcuts, turn both Mission Control shortcuts back on.
+The menu bar icon means switching is active. Choose **Quit QuickSpaces** to stop switching. Reopen the app to start again. To restore the standard shortcuts, turn both Mission Control shortcuts back on.
 
 ## Accessibility after rebuilding
 
