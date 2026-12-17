@@ -1,14 +1,48 @@
 # QuickSpaces
 
-Press **Control + Left Arrow** or **Control + Right Arrow** to move one Space with a fast Dock swipe. To quit, use the overlapping rectangles in the menu bar.
+Press **Control + Left Arrow** or **Control + Right Arrow** to switch Spaces on macOS 14 or later.
+
+## Install
+
+Choose one method. Source builds use a local signature, so macOS may ask for Accessibility access again after an update.
+
+### Nix
+
+```sh
+nix build github:HenryNguyen5/QuickSpaces
+open result/Applications/QuickSpaces.app
+```
+
+For nix-darwin, add `inputs.quickspaces.url = "github:HenryNguyen5/QuickSpaces";` to your flake. In a module with access to `inputs`, add the package to your system packages.
+
+```nix
+environment.systemPackages = [
+  inputs.quickspaces.packages.${pkgs.system}.default
+];
+```
+
+The default package builds from source until a notarized release is available. Use `#source` to keep building locally.
+
+### Homebrew
+
+Install Xcode Command Line Tools, then use the [QuickSpaces tap](https://github.com/HenryNguyen5/homebrew-tap).
+
+```sh
+brew install --formula henrynguyen5/tap/quickspaces
+open "$(brew --prefix henrynguyen5/tap/quickspaces)/QuickSpaces.app"
+```
+
+### Local build
+
+Run `make` with Xcode Command Line Tools installed. Move `build/QuickSpaces.app` to Applications and open it.
 
 ## Set up
 
-1. Run `make` on macOS 14 or later with Xcode Command Line Tools. Move `build/QuickSpaces.app` to Applications.
-2. Open System Settings → Keyboard → Keyboard Shortcuts → Mission Control. Expand Mission Control and turn off **Move left a space** and **Move right a space**.
-3. Open QuickSpaces. Allow it under System Settings → Privacy & Security → Accessibility so it can send swipes. Reopen QuickSpaces after granting access.
+1. In System Settings → Keyboard → Keyboard Shortcuts → Mission Control, turn off **Move left a space** and **Move right a space**.
+2. Allow QuickSpaces under Privacy & Security → Accessibility. If the menu bar shows a pause icon, click it and choose **Enable QuickSpaces**.
+3. Choose **Launch at Login** in the menu bar to start QuickSpaces when you sign in.
 
-To restore the standard shortcuts, quit QuickSpaces and turn both Mission Control shortcuts back on.
+Uncheck **Enable QuickSpaces** to release both shortcuts. QuickSpaces remembers this choice across launches. To restore the standard shortcuts, turn both Mission Control shortcuts back on.
 
 ## Accessibility after rebuilding
 
@@ -33,3 +67,7 @@ The swipe format uses undocumented macOS event fields. System updates can change
 [iTerm2](https://iterm2.com/documentation-menu-items.html) calls its input protection Secure Keyboard Entry.
 
 [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) documents Carbon registration for global keyboard shortcuts.
+
+[Apple](https://developer.apple.com/documentation/servicemanagement/smappservice/mainapp) documents how macOS manages login items.
+
+See [Releasing QuickSpaces](RELEASING.md) for signing and distribution.

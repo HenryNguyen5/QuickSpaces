@@ -1,0 +1,69 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: macos-15
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the version and run tests
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(plutil -extract CFBundleShortVersionString raw Info.plist)"
+          test "$GITHUB_SHA" = "$(git rev-parse origin/main)"
+          make test SIGN_IDENTITY=-
+      - uses: actions/checkout@v4
+        with:
+          repository: HenryNguyen5/homebrew-tap
+          path: tap
+          token: ${{ secrets.TAP_TOKEN }}
+      - name: Set up the signing key and notarization
+        env:
+          CERTIFICATE: ${{ secrets.DEVELOPER_ID_P12 }}
+          PASSWORD: ${{ secrets.P12_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          pass=$(openssl rand -hex 24)
+          security create-keychain -p "$pass" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security default-keychain -d user -s "$keychain"
+          echo "$CERTIFICATE" | base64 -D > "$RUNNER_TEMP/sign.p12"
+          security import "$RUNNER_TEMP/sign.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$keychain" >/dev/null
+          xcrun notarytool store-credentials QuickSpaces --apple-id "$APPLE_ID" --team-id "$TEAM_ID" --password "$APP_PASSWORD"
+      - name: Build and notarize
+        run: |
+          SIGN_IDENTITY="Developer ID Application" scripts/package.sh
+          scripts/manifests.sh tap
+          ruby -c tap/Casks/quickspaces.rb
+      - name: Publish the download and update both packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/*.zip build/*.dmg --verify-tag --generate-notes
+          for repo in . tap; do
+            git -C "$repo" config user.name "github-actions[bot]"
+            git -C "$repo" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          done
+          git add release.json
+          git commit -m "Package QuickSpaces $GITHUB_REF_NAME for Nix"
+          git push origin HEAD:main
+          git -C tap add Casks/quickspaces.rb
+          git -C tap commit -m "Package QuickSpaces $GITHUB_REF_NAME for Homebrew"
+          git -C tap push origin HEAD:main
+      - name: Remove the signing key
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/sign.p12"
+          security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
