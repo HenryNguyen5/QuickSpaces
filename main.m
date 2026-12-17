@@ -1,3 +1,4 @@
+#import <ServiceManagement/ServiceManagement.h>
 #import <Carbon/Carbon.h>
 #import "Swipe.h"
 
@@ -68,39 +69,115 @@ static OSStatus switchSpace(EventHandlerCallRef call, EventRef event, void *cont
     return noErr;
 }
 
-#ifndef TESTING
-static int alert(NSString *message) {
+@interface SpacesMenu : NSObject <NSMenuDelegate> {
+    EventHotKeyRef keys[2];
+    NSMenuItem *switching;
+    NSMenuItem *login;
+}
+@property(strong) NSStatusItem *item;
+@end
+
+@implementation SpacesMenu
+
+- (void)refresh {
+    BOOL enabled = keys[0] != NULL;
+    switching.state = enabled ? NSControlStateValueOn : NSControlStateValueOff;
+    self.item.button.image = [NSImage imageWithSystemSymbolName:enabled ? @"rectangle.on.rectangle" : @"pause.circle"
+                                     accessibilityDescription:enabled ? @"QuickSpaces" : @"QuickSpaces paused"];
+    self.item.button.toolTip = enabled ? @"Switch Spaces with ⌃← or ⌃→" : @"QuickSpaces paused";
+    SMAppServiceStatus status = SMAppService.mainAppService.status;
+    login.state = status == SMAppServiceStatusEnabled ? NSControlStateValueOn :
+        status == SMAppServiceStatusRequiresApproval ? NSControlStateValueMixed : NSControlStateValueOff;
+}
+
+- (void)menuWillOpen:(NSMenu *)menu {
+    [self refresh];
+}
+
+- (void)showError:(NSString *)message {
     NSAlert *alert = [NSAlert new];
     alert.messageText = @"QuickSpaces";
     alert.informativeText = message;
-    [alert addButtonWithTitle:@"Quit"];
     [NSApp activateIgnoringOtherApps:YES];
     [alert runModal];
-    return 1;
 }
 
+- (void)toggleLogin:(id)sender {
+    SMAppService *service = SMAppService.mainAppService;
+    NSError *error = nil;
+    if (service.status == SMAppServiceStatusEnabled)
+        [service unregisterAndReturnError:&error];
+    else if (service.status != SMAppServiceStatusRequiresApproval)
+        [service registerAndReturnError:&error];
+    [self refresh];
+    if (service.status == SMAppServiceStatusRequiresApproval)
+        [SMAppService openSystemSettingsLoginItems];
+    else if (error)
+        [self showError:[NSString stringWithFormat:@"Check Login Items in System Settings. %@", error.localizedDescription]];
+}
+
+- (OSStatus)setSwitching:(BOOL)enabled modifiers:(UInt32)modifiers {
+    if (enabled == (keys[0] != NULL)) return noErr;
+    if (enabled) {
+        OSStatus status = registerArrows(modifiers, keys);
+        if (status) {
+            keys[0] = keys[1] = NULL;
+            return status;
+        }
+    } else {
+        for (int i = 0; i < 2; i++) {
+            UnregisterEventHotKey(keys[i]);
+            keys[i] = NULL;
+        }
+    }
+    [self refresh];
+    return noErr;
+}
+
+- (void)toggleSwitching:(id)sender {
+    BOOL enable = !keys[0];
+    if (enable && !CGPreflightPostEventAccess() && !CGRequestPostEventAccess()) {
+        [self showError:@"Allow QuickSpaces in System Settings → Privacy & Security → Accessibility, then choose Enable QuickSpaces again."];
+        return;
+    }
+    OSStatus status = [self setSwitching:enable modifiers:controlKey];
+    if (status == eventHotKeyExistsErr)
+        [self showError:@"Another app has exclusive use of a Control + Arrow shortcut. Quit that app and try again."];
+    else if (status)
+        [self showError:[NSString stringWithFormat:@"macOS couldn’t register Control + Arrow (error %d). Reopen QuickSpaces.", (int)status]];
+    else
+        [NSUserDefaults.standardUserDefaults setBool:!enable forKey:@"Paused"];
+}
+
+- (instancetype)init {
+    if (!(self = [super init])) return nil;
+    self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
+    NSMenu *menu = [NSMenu new];
+    menu.delegate = self;
+    switching = [menu addItemWithTitle:@"Enable QuickSpaces" action:@selector(toggleSwitching:) keyEquivalent:@""];
+    switching.target = self;
+    login = [menu addItemWithTitle:@"Launch at Login" action:@selector(toggleLogin:) keyEquivalent:@""];
+    login.target = self;
+    [menu addItem:NSMenuItem.separatorItem];
+    [menu addItemWithTitle:@"Quit QuickSpaces" action:@selector(terminate:) keyEquivalent:@"q"];
+    self.item.menu = menu;
+    [self refresh];
+    return self;
+}
+@end
+
+#ifndef TESTING
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
-        if (!CGPreflightPostEventAccess() && !CGRequestPostEventAccess())
-            return alert(@"Allow QuickSpaces in System Settings under Privacy & Security → Accessibility, then reopen the app.");
-
+        __attribute__((objc_precise_lifetime)) SpacesMenu *menu = [SpacesMenu new];
         EventTypeSpec pressed = {kEventClassKeyboard, kEventHotKeyPressed};
-        if (InstallApplicationEventHandler(switchSpace, 1, &pressed, NULL, NULL))
-            return alert(@"Couldn’t start keyboard shortcuts. Reopen QuickSpaces.");
-        EventHotKeyRef keys[2];
-        OSStatus status = registerArrows(controlKey, keys);
-        if (status == eventHotKeyExistsErr)
-            return alert(@"Another app has exclusive use of a Control + Arrow shortcut. Quit that app and reopen QuickSpaces.");
-        if (status)
-            return alert([NSString stringWithFormat:@"macOS couldn’t register Control + Arrow (error %d). Reopen QuickSpaces.", (int)status]);
-
-        NSStatusItem *item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
-        item.button.image = [NSImage imageWithSystemSymbolName:@"rectangle.on.rectangle"
-                                     accessibilityDescription:@"QuickSpaces"];
-        item.button.toolTip = @"Switch Spaces with ⌃← or ⌃→";
-        item.menu = [NSMenu new];
-        [item.menu addItemWithTitle:@"Quit QuickSpaces" action:@selector(terminate:) keyEquivalent:@"q"];
+        if (InstallApplicationEventHandler(switchSpace, 1, &pressed, NULL, NULL)) {
+            [menu showError:@"Couldn’t start keyboard shortcuts. Reopen QuickSpaces."];
+            return 1;
+        }
+        if (![NSUserDefaults.standardUserDefaults boolForKey:@"Paused"])
+            [menu toggleSwitching:nil];
         [NSApp run];
     }
     return 0;

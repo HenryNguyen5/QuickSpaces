@@ -60,18 +60,25 @@ int main(void) {
             assert(hasNeighbor(display, Right) == (i < 2));
         }
         // Keep Mission Control's default shortcuts available during the test.
-        EventHotKeyRef keys[2];
+        SpacesMenu *menu = [SpacesMenu new];
+        NSMenuItem *toggle = [menu.item.menu itemAtIndex:0];
+        assert(toggle.state == NSControlStateValueOff);
+        assert(menu.item.button.image);
+        UInt32 modifiers = controlKey | optionKey | cmdKey | shiftKey;
         assert(!EnableSecureEventInput());
         assert(IsSecureEventInputEnabled());
-        OSStatus status = registerArrows(controlKey | optionKey | cmdKey | shiftKey, keys);
-
-        assert(status == noErr);
-        for (int i = 0; i < 2; i++) assert(!UnregisterEventHotKey(keys[i]));
+        assert([menu setSwitching:YES modifiers:modifiers] == noErr);
+        assert(toggle.state == NSControlStateValueOn);
+        assert(menu.item.button.image);
+        assert([menu setSwitching:NO modifiers:modifiers] == noErr);
+        assert(toggle.state == NSControlStateValueOff);
+        assert([menu setSwitching:YES modifiers:modifiers] == noErr);
         EventTypeSpec pressed = {kEventClassKeyboard, kEventHotKeyPressed};
         assert(!InstallApplicationEventHandler(switchSpace, 1, &pressed, NULL, NULL));
         checkHotKey(0, noErr);
         checkHotKey(1, noErr);
         checkHotKey(2, eventNotHandledErr);
+        assert([menu setSwitching:NO modifiers:modifiers] == noErr);
         assert(!DisableSecureEventInput());
         puts("Swipe events, shortcut handling and Secure Input registration passed.");
     }
