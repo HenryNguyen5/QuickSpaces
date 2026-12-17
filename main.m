@@ -8,7 +8,7 @@ static OSStatus registerArrows(UInt32 modifiers, EventHotKeyRef keys[2]) {
     for (UInt32 i = 0; i < 2; i++) {
         EventHotKeyID hotKey = {signature, i};
         OSStatus status = RegisterEventHotKey(codes[i], modifiers,
-            hotKey, GetApplicationEventTarget(), kEventHotKeyExclusive, &keys[i]);
+            hotKey, GetApplicationEventTarget(), 0, &keys[i]);
         if (status != noErr) {
             if (i) UnregisterEventHotKey(keys[0]);
             return status;
@@ -53,8 +53,11 @@ int main(void) {
         if (InstallApplicationEventHandler(switchSpace, 1, &pressed, NULL, NULL))
             return alert(@"Couldn’t start keyboard shortcuts. Reopen QuickSpaces.");
         EventHotKeyRef keys[2];
-        if (registerArrows(controlKey, keys))
-            return alert(@"Control + Arrow is in use. In System Settings → Keyboard → Keyboard Shortcuts → Mission Control, turn off “Move left a space” and “Move right a space”. Quit any other app using those shortcuts and reopen QuickSpaces.");
+        OSStatus status = registerArrows(controlKey, keys);
+        if (status == eventHotKeyExistsErr)
+            return alert(@"Another app has exclusive use of a Control + Arrow shortcut. Quit that app and reopen QuickSpaces.");
+        if (status)
+            return alert([NSString stringWithFormat:@"macOS couldn’t register Control + Arrow (error %d). Reopen QuickSpaces.", (int)status]);
 
         NSStatusItem *item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
         item.button.image = [NSImage imageWithSystemSymbolName:@"rectangle.on.rectangle"

@@ -37,7 +37,7 @@ static void checkHotKey(UInt32 id, OSStatus expected) {
     EventHotKeyID key = {signature, id};
     assert(!SetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
     posted = 0;
-    assert(switchSpace(NULL, event, NULL) == expected);
+    assert(SendEventToEventTarget(event, GetApplicationEventTarget()) == expected);
     assert(expected ? posted == 0 : (posted == 3 || posted == 6));
     ReleaseEvent(event);
 }
@@ -54,12 +54,15 @@ int main(void) {
         assert(!EnableSecureEventInput());
         assert(IsSecureEventInputEnabled());
         OSStatus status = registerArrows(controlKey | optionKey | cmdKey | shiftKey, keys);
-        assert(!DisableSecureEventInput());
+
         assert(status == noErr);
         for (int i = 0; i < 2; i++) assert(!UnregisterEventHotKey(keys[i]));
+        EventTypeSpec pressed = {kEventClassKeyboard, kEventHotKeyPressed};
+        assert(!InstallApplicationEventHandler(switchSpace, 1, &pressed, NULL, NULL));
         checkHotKey(0, noErr);
         checkHotKey(1, noErr);
         checkHotKey(2, eventNotHandledErr);
+        assert(!DisableSecureEventInput());
         puts("Swipe events, shortcut handling and Secure Input registration passed.");
     }
 }
